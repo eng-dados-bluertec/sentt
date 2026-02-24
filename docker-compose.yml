@@ -1,0 +1,44 @@
+# Local demo: PostgreSQL + Backend (FastAPI)
+# Usage: docker compose up --build
+# Backend: http://localhost:8000  |  Health: http://localhost:8000/health
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentt-postgres
+    environment:
+      POSTGRES_USER: sentt
+      POSTGRES_PASSWORD: sentt
+      POSTGRES_DB: sentt
+    ports:
+      - "5433:5432"   # host 5433 to avoid conflict with local PostgreSQL on 5432
+    volumes:
+      - sentt_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentt -d sentt"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sentt-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://sentt:sentt@postgres:5432/sentt
+      JWT_SECRET: demo-secret-change-in-production
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      MOCK_WHATSAPP: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && python -m scripts.seed_demo && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+volumes:
+  sentt_pgdata:
